@@ -109,6 +109,31 @@ class _Host {
 }
 
 void main() {
+  test('one Remote watch carries the sidebar and independent personal sessions', () async {
+    final host = _RemoteHiveHost()..here(false);
+    final client = DshClient.withCarrier(host.carrier);
+    addTearDown(client.close);
+    final sidebar = HiveWatch(client.openAgentChannel());
+    final chat = client.openAgentChannel();
+    addTearDown(chat.dispose);
+    host.node.append('s/one', {'type': 'notice', 'text': 'ready'});
+    host.replies['open'] = {'key': 'codex/1', 'feed': 'host-1/s/one', 'sessionId': 'one', 'backendId': 'codex'};
+    final started = sidebar.start();
+    final session = await chat.create('codex', cwd: '/w');
+    expect(await started, isTrue);
+    expect(host.linkOpens, 1);
+    expect(session.events.single['text'], 'ready');
+    await sidebar.dispose();
+    final reply = chat.pushes.where((event) => event is AgentEventsPush).cast<AgentEventsPush>().first;
+    host.node.append('s/one', {'type': 'notice', 'text': 'next'});
+    expect((await reply).events.single['text'], 'next');
+    final second = client.openAgentChannel();
+    addTearDown(second.dispose);
+    host.node.append('s/two', {'type': 'notice', 'text': 'another'});
+    host.replies['open'] = {'key': 'dsh/2', 'feed': 'host-1/s/two', 'sessionId': 'two', 'backendId': 'dsh'};
+    expect((await second.create('dsh', cwd: '/w')).events.single['text'], 'another');
+    expect(host.linkOpens, 1);
+  });
   late _Host host;
   late HiveWatch watch;
   setUp(() {
@@ -1478,7 +1503,7 @@ class _FakeRemoteCarrier extends DshCarrier {
   final _RemoteHiveHost host;
 
   @override
-  String get kind => 'remote-test';
+  String get kind => 'remote-relay';
 
   @override
   DshTracer? get tracer => null;

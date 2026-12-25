@@ -9,13 +9,21 @@ class _AgentFeeds {
   static const _keep = 4; // sessions left behind, in case they are opened again
 
   final void Function(AgentChannelPush push) _push;
-  final HiveNode node;
+  HiveNode node;
   HiveLink? _link;
   int _linkEpoch = 0;
 
   /// The Host's node, as it named itself when this link began.
   String? host;
-  bool get isLinked => _link != null;
+  _AgentFeeds? _shared;
+
+  void share(_AgentFeeds physical) {
+    _shared = physical;
+    node = physical.node;
+    host = physical.host;
+  }
+
+  bool get isLinked => _shared?.isLinked ?? (_link != null);
   final _early = <List<Object?>>[]; // frames ahead of the answer that names the Host
   final _sessions = <String, _SessionFeed>{};
 

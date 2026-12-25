@@ -58,6 +58,44 @@ class _AgentRemoteWatch {
   final deferred = <AgentChannelPush>[];
 }
 
+/// ds-harness-remote grants personal session feeds to the first watch on a
+/// connection. Multiplex logical channels over that watch. The Host still
+/// enforces its policy, and private session feeds never become mesh routes.
+class _RelayFeedLink {
+  _RelayFeedLink(DshClient client, HiveNode node)
+      : wire = _AgentRemoteChannel(client),
+        feeds = _AgentFeeds((_) {}, node) {
+    wire._onUnlinked = () {
+      ready = null;
+      feeds.down();
+      for (final member in members.toList()) {
+        if (member._closed) continue;
+        member._onUnlinked?.call();
+        member._pushes.add(const AgentChannelDown());
+      }
+    };
+  }
+
+  final _AgentRemoteChannel wire;
+  final _AgentFeeds feeds;
+  final members = <_AgentRemoteChannel>{};
+  Future<bool>? ready;
+
+  Future<bool> join(_AgentRemoteChannel member, _AgentFeeds local) async {
+    members.add(member);
+    final attempt = ready ??= wire._openLink(feeds);
+    try {
+      final linked = await attempt;
+      if (member._closed) throw const DshClosedException('agent channel closed');
+      if (linked) local.share(feeds);
+      return linked;
+    } catch (_) {
+      if (identical(ready, attempt) && !feeds.isLinked) ready = null;
+      rethrow;
+    }
+  }
+}
+
 /// One logical channel over the existing RPC/mux carrier. Each watch belongs
 /// to this instance; the shared mux and Host process survive its disposal.
 class _AgentRemoteChannel {
@@ -78,7 +116,22 @@ class _AgentRemoteChannel {
   void Function()? _onUnlinked;
 
   /// False from a Host that predates links.
+  // Keep the node identity until the client mux closes, including when
+  // the user switches agents or the sidebar is temporarily unmounted.
+  static final _relays = Expando<_RelayFeedLink>();
+  _RelayFeedLink? _relay;
+
   Future<bool> link(_AgentFeeds feeds) async {
+    if (_closed) throw const DshClosedException('agent channel closed');
+    final carrier = client.carrier;
+    if (carrier.kind == 'remote-relay' && carrier.peerCapabilities?.contains('dsh.go.agents.v1') != true) {
+      final relay = _relay ??= _relays[client] ??= _RelayFeedLink(client, feeds.node);
+      return relay.join(this, feeds);
+    }
+    return _openLink(feeds);
+  }
+
+  Future<bool> _openLink(_AgentFeeds feeds) async {
     if (_closed) throw const DshClosedException('agent channel closed');
     final node = feeds.node.id, stream = client.mux.open(agentBackendsWatchEndpoint, {'request': {'node': node}});
     final answer = Completer<String?>();
@@ -284,6 +337,7 @@ class _AgentRemoteChannel {
   Future<void> dispose() async {
     if (_closed) return;
     _closed = true;
+    _relay?.members.remove(this);
     for (final operation in _pending) {
       operation.current = false;
       if (!operation.reply.isCompleted) operation.reply.completeError(const DshClosedException('agent channel closed'));
