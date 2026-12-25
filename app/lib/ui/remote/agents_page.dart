@@ -148,7 +148,7 @@ class _AgentsPageState extends ConsumerState<AgentsPage> {
     final showNativeDsh = hasNativeDsh || !acpDshInstalled;
     final visibleBackends = [
       for (final b in backends)
-        if (!showNativeDsh || b.id != acpDshBackendId) b,
+        if (!showNativeDsh || !isDshAdapter(b.id)) b,
     ];
     // The host sheet's split: the native adapters and agy first, other ACP
     // agents with them once installed or detected on disk.
@@ -455,7 +455,7 @@ Future<void> showStartupAgentSheet(BuildContext context, WidgetRef ref) async {
   final byId = <String, ({String id, String label, String? subtitle, StatusTone? tone})>{};
   for (final b in liveBackends) {
     if (!b.installed) continue;
-    if (showNativeDsh && b.id == acpDshBackendId && current != b.id) continue;
+    if (showNativeDsh && isDshAdapter(b.id) && (b.id == dshStartupAgentId || current != b.id)) continue;
     final (tone, state) = agentBackendStatus(l10n, b);
     final signIn = agentSignInSummary(l10n, b);
     final detail = [
@@ -466,7 +466,7 @@ Future<void> showStartupAgentSheet(BuildContext context, WidgetRef ref) async {
   }
   for (final a in known) {
     if (byId.containsKey(a.id)) continue;
-    if (showNativeDsh && a.id == acpDshBackendId && current != a.id) continue;
+    if (showNativeDsh && isDshAdapter(a.id) && (a.id == dshStartupAgentId || current != a.id)) continue;
     byId[a.id] = (id: a.id, label: a.label, subtitle: null, tone: a.signInMissing ? StatusTone.warn : null);
   }
   if (current != null && current != dshStartupAgentId && !byId.containsKey(current)) {

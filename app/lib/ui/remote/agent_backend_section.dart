@@ -44,7 +44,7 @@ class AgentBackendSection extends ConsumerWidget {
     // other ACP agents only once installed, the rest fold under 「更多」.
     final shown = [
       for (final b in backends)
-        if ((!showNativeDsh || b.id != acpDshBackendId) && (!b.acp || b.id == 'acp:agy' || b.installed || b.id == choice))
+        if ((!showNativeDsh || !isDshAdapter(b.id)) && (!b.acp || b.id == 'acp:agy' || b.installed || b.id == choice))
           b,
     ];
     final installs = ref.watch(agentInstallsProvider);

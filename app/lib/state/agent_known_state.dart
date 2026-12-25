@@ -16,6 +16,10 @@ import 'hosts_state.dart';
 /// The ACP wrapper id that agent-host exposes for DSH when running without a bridge.
 const acpDshBackendId = 'acp:dsh';
 
+/// Remote advertises the same DSH as a Hive participant. Only deduplicate
+/// chat choices. Keep the participant in the Host catalog for rooms.
+bool isDshAdapter(String id) => id == acpDshBackendId || id == 'dsh';
+
 /// Whether the active host offers native DSH web (local/SSH/relay, or a computer
 /// whose active connection includes DSH). Falls back to true while disconnected.
 bool hostHasNativeDsh({required bool? connectionHasDsh}) => connectionHasDsh ?? true;
@@ -70,6 +74,7 @@ List<AgentEngineOption> resolveAgentEngineOptions({
   KnownAgent? acpDsh;
   final others = <KnownAgent>[];
   for (final agent in known) {
+    if (hasNativeDsh && isDshAdapter(agent.id)) continue;
     if (agent.id == acpDshBackendId) {
       acpDsh ??= agent;
     } else {

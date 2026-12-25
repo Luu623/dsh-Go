@@ -126,6 +126,25 @@ void main() {
   });
   tearDown(thawClocks);
 
+  testWidgets('Remote DSH stays in the catalog but appears once in chat and Agents', (tester) async {
+    final container = await _pumpDesktop(
+      tester,
+      agents: const [
+        AgentBackendInfo(id: 'dsh', label: 'DSH', acp: false, installed: true),
+        AgentBackendInfo(id: 'codex', label: 'Codex', acp: false, installed: true),
+      ],
+      knownAgents: const [KnownAgent(id: 'dsh', label: 'DSH'), KnownAgent(id: 'codex', label: 'Codex')],
+      extra: [agentApiKeysProvider.overrideWith((ref, id) async => null)],
+    );
+    final switcher = find.byType(DesktopAgentSwitcher);
+    expect(find.descendant(of: switcher, matching: find.text('DSH')), findsOneWidget);
+    expect(find.descendant(of: switcher, matching: find.text('Codex')), findsOneWidget);
+    container.read(desktopSectionProvider.notifier).show(DesktopSection.agents);
+    await _settle(tester);
+    expect(find.descendant(of: find.byType(AgentsPage), matching: find.text('DSH')), findsOneWidget);
+    expect(container.read(agentBackendsProvider).value!.backends.any((backend) => backend.id == 'dsh'), isTrue);
+  });
+
   testWidgets('desktop sidebar dedupes acp:dsh and switches agents in 1 click at 256px', (tester) async {
     final container = await _pumpDesktop(
       tester,
